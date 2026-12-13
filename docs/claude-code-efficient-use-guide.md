@@ -1,11 +1,11 @@
 # Efficient Claude Code Usage Guide
 
 A general-purpose guide to using Claude Code well — written with your current main
-projects in mind (the BTP-1000M **Monitor App** and **Config App**, both multi-module
-Gradle/Android repos), but applicable to anything: LaTeX papers, AgentForge, ZioGap, etc.
+projects in mind (multi-module Android/Gradle monorepos, both multi-module
+Gradle/Android repos), but applicable to anything: LaTeX papers, backend services, CLI tools, etc.
 
 Setup recap: Claude Code v2.1.172 on Amazon Bedrock, AWS profile
-`ClaudeCode-hsp-aws-953734003896-mo-cc-ds`, model = Sonnet 4.6 (1M context / 64K output).
+`<your-aws-sso-profile>`, model = Sonnet 4.6 (1M context / 64K output).
 
 ---
 
@@ -29,8 +29,8 @@ Everything below is really just consequences of these two facts.
 ## 2. Daily startup routine (Bedrock)
 
 ```powershell
-aws sso login --profile ClaudeCode-hsp-aws-953734003896-mo-cc-ds
-$env:AWS_PROFILE = "ClaudeCode-hsp-aws-953734003896-mo-cc-ds"
+aws sso login --profile <your-aws-sso-profile>
+$env:AWS_PROFILE = "<your-aws-sso-profile>"
 cd C:\path\to\your\project
 claude
 ```
@@ -44,24 +44,24 @@ efficient your session will be.
 
 ## 3. Setting up your projects properly (do this once each)
 
-### 3.1 For multi-module repos like Monitor App / Config App
+### 3.1 For multi-module repos like Multi-Module Monorepos
 
 Your repos look like this:
 
 ```
-amd-C6-BTP-1000M-Monitor-App-master/
+mobile-telemetry-suite/
   Monitor/        # main app module
   UI/              # shared UI components
   Database/        # OrmLite data layer
   Utils/           # shared utilities
-  EcgAnalysis/      # ECG signal processing
-  XmpStingray/      # device communication
+  SignalProcessing/      # streaming signal processing
+  DeviceTransport/      # device communication
 
-amd-C6-BTP-1000M-Config-App-master/
+mobile-config-suite/
   Config/          # main app module
   UI/
   Utils/
-  Mdm/             # Samsung Knox MDM
+  DeviceAdmin/     # enterprise policy module
 ```
 
 This is exactly the "monorepo with packages" pattern Claude Code is designed for — and
@@ -70,17 +70,17 @@ the per-module setup pays off heavily here:
 **Root `CLAUDE.md`** (one per repo, at the top level) — orient Claude to the repo:
 
 ```markdown
-# BTP-1000M Monitor App
+# Multi-Module Android Telemetry App
 
-Multi-module Gradle/Android (Java) project for the BTP-1000M MCOT device.
+Multi-module Gradle/Android (Java) project for a multi-module connected sensor application.
 
 Modules:
 - Monitor: main application module, entry point and Activities/Services
 - UI: shared UI components used across modules
 - Database: OrmLite-based persistence layer
 - Utils: shared utility classes
-- EcgAnalysis: ECG signal processing algorithms
-- XmpStingray: device communication (AIDL/IPC with hardware)
+- SignalProcessing: streaming signal processing algorithms
+- DeviceTransport: device communication (AIDL/IPC with hardware)
 
 Build: Gradle. Run from repo root: `./gradlew assembleDebug`
 Each module has its own build.gradle and src/main, src/test trees.
@@ -88,19 +88,19 @@ Each module has its own build.gradle and src/main, src/test trees.
 ## Conventions
 - Java, follows existing patterns (Singleton/Factory/Repository/State as already
   used in the codebase — see Utils and Database for examples)
-- AIDL interfaces live in XmpStingray; don't modify generated AIDL stubs directly
+- AIDL interfaces live in DeviceTransport; don't modify generated AIDL stubs directly
 - GreenRobot EventBus is used for cross-module messaging
 ```
 
-**Per-module `CLAUDE.md`** (e.g. `EcgAnalysis/CLAUDE.md`):
+**Per-module `CLAUDE.md`** (e.g. `SignalProcessing/CLAUDE.md`):
 
 ```markdown
-# EcgAnalysis module
+# SignalProcessing module
 
-Signal processing for ECG data from the MCOT device.
+Signal processing for sensor stream data from the sensor transport layer.
 
 - Tests: src/test (JUnit)
-- Run module tests: `./gradlew :EcgAnalysis:test`
+- Run module tests: `./gradlew :SignalProcessing:test`
 - Key classes: [fill in once you know them]
 - Don't touch: anything under build/ (generated)
 ```
@@ -126,19 +126,19 @@ that would otherwise burn context if Claude ever globs into them. Add to
 }
 ```
 
-### 3.3 Working across the two repos (Monitor + Config)
+### 3.3 Working across the two repos (Two Sibling Repositories)
 
 If a task ever spans both repos (e.g. a shared `Utils` change that needs to land in
 both), grant access to the sibling repo without leaving your session:
 
 ```bash
-claude --add-dir ../amd-C6-BTP-1000M-Config-App-master
+claude --add-dir ../mobile-config-suite
 ```
 
 or set it permanently in `.claude/settings.json` via `additionalDirectories`. Otherwise,
 treat them as separate sessions — don't load both into context for unrelated work.
 
-### 3.4 For LaTeX / paper projects (QML-AURA, HQFL-QNet, patent draft)
+### 3.4 For LaTeX / paper projects (academic papers and technical specifications)
 
 Same idea, simpler: one `CLAUDE.md` per paper repo describing structure, conventions
 ("preserve all figures/equations/algorithms, no em-dashes, IEEE style"), and current
@@ -163,7 +163,7 @@ focus. Keep it under ~200 lines.
 | `/plan` or **Shift+Tab** | Plan mode — propose before editing | Any non-trivial multi-file change |
 | `--add-dir <path>` | Grant access to another directory this session | Cross-module/cross-repo work |
 | `--worktree <name>` | Start an isolated parallel session on its own branch | Working on two things at once |
-| `/resume` (alias `/continue`) | Reopen a previous session | Continue yesterday's work on EcgAnalysis |
+| `/resume` (alias `/continue`) | Reopen a previous session | Continue yesterday's work on SignalProcessing |
 | `/rename [name]` | Name current session | Before `/clear`, so `/resume` can find it |
 | `/usage` | Plan/rate-limit status | If hitting throttling |
 | `/doctor` | Diagnose install/config issues | If `claude` breaks again |
@@ -176,9 +176,9 @@ Type `/` alone to see the full live list (varies by version/plugins).
 
 ### Exploring an unfamiliar module
 ```
-give me an overview of the EcgAnalysis module
-explain how XmpStingray communicates with the hardware over AIDL
-trace how ECG data flows from XmpStingray through EcgAnalysis to the UI
+give me an overview of the SignalProcessing module
+explain how DeviceTransport communicates with the hardware over AIDL
+trace how sensor stream data flows from DeviceTransport through SignalProcessing to the UI
 ```
 Start broad, then narrow. Use real names from the codebase (module names, class names)
 — this is "domain language" and helps Claude search precisely instead of broadly.
@@ -195,7 +195,7 @@ round of "let me search for what might be wrong."
 ### Referencing files directly with @
 ```
 Explain the logic in @Monitor/src/main/java/.../SomeService.java
-What's the structure of @EcgAnalysis/src/main
+What's the structure of @SignalProcessing/src/main
 ```
 `@file` includes the full file content immediately (and pulls in that directory's
 CLAUDE.md) — faster and more precise than "go find the file that does X."
@@ -217,9 +217,9 @@ wrong" or "implement this UI from this mockup."
 ## 6. Token-maxxing & cost-saving strategy
 
 ### 6.1 `/clear` between unrelated tasks — the biggest single win
-Every message resends the whole conversation. Working on EcgAnalysis in the morning and
-switching to the Config app's Mdm module in the afternoon without `/clear` means every
-Mdm message drags along the entire EcgAnalysis conversation.
+Every message resends the whole conversation. Working on SignalProcessing in the morning and
+switching to the companion repo's DeviceAdmin module in the afternoon without `/clear` means every
+Mdm message drags along the entire SignalProcessing conversation.
 
 **Rule of thumb:** `/rename` → `/clear` whenever you switch module/repo/topic.
 
@@ -232,7 +232,7 @@ useful state while dropping the verbose back-and-forth.
 - **Haiku 4.5** — mechanical tasks: renaming, formatting, simple find/replace across files
 - **Sonnet 4.6** (default) — day-to-day: feature work, bug fixes, most LaTeX/paper editing
 - **Opus 4.6/4.7/4.8** — hard reasoning: tricky AIDL/IPC bugs, architecture decisions,
-  QLSTM/QGAS math for the patent
+  formal mathematical derivations
 
 ### 6.4 `/effort` — match reasoning depth to the task
 Extended thinking tokens count toward your 64K output cap on Sonnet 4.6.
@@ -258,20 +258,20 @@ into it — block it once per repo and forget about it.
 
 ### 6.8 Be specific
 "Fix the database module" → broad scanning.
-"In `Database/src/main/.../PatientDao.java`, the `getRecentReadings()` query returns
+"In `Database/src/main/.../TelemetryDao.java`, the `getRecentReadings()` query returns
 duplicates when the device reconnects — fix the query" → minimal exploration, direct fix.
 
 ---
 
 ## 7. Working on two things at once (worktrees)
 
-If you need to fix a bug in Monitor while also doing exploratory work in EcgAnalysis,
+If you need to fix a bug in Monitor while also doing exploratory work in SignalProcessing,
 run two isolated sessions on separate branches so the edits don't collide:
 
 ```bash
 claude --worktree fix-monitor-crash
 # in another terminal
-claude --worktree ecg-algorithm-tuning
+claude --worktree signal-pipeline-tuning
 ```
 
 ---
@@ -293,7 +293,7 @@ claude --worktree ecg-algorithm-tuning
 
 ## 9. Suggested first session
 
-1. `cd` into `amd-C6-BTP-1000M-Monitor-App-master` (or Config-App).
+1. `cd` into `mobile-telemetry-suite` (or Config-App).
 2. Run `/init` — let Claude scan and draft a root `CLAUDE.md`.
 3. Review/edit that CLAUDE.md, add the module breakdown and conventions from §3.1.
 4. Add the build-artifact deny rules from §3.2.
@@ -301,4 +301,4 @@ claude --worktree ecg-algorithm-tuning
    this both orients you and gives Claude a chance to validate/refine the CLAUDE.md.
 6. `/rename` the session before you `/clear` for the day.
 
-Repeat the same for the Config App repo separately.
+Repeat the same for the Companion Config Repo repo separately.
